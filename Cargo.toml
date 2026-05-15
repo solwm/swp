@@ -1,0 +1,28 @@
+[package]
+name = "sol-wallpaper"
+version = "0.1.0"
+description = "wgpu-shader wallpaper daemon for sol"
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[[bin]]
+name = "sol-wallpaper"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.102"
+bytemuck = { version = "1.25.0", features = ["derive"] }
+clap = { version = "4.6.1", features = ["derive", "string"] }
+tracing = { version = "0.1.44", features = ["max_level_trace", "release_max_level_debug"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+smithay-client-toolkit = "0.19.2"
+wayland-client = { version = "0.31.14", features = ["system"] }
+wayland-protocols = { version = "0.32.10", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+calloop = "0.14.4"
+calloop-wayland-source = "0.4.1"
+
+wgpu = "23"
+raw-window-handle = "0.6"
+pollster = "0.4"
