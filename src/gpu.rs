@@ -27,7 +27,8 @@ use wayland_client::Connection;
 pub struct Uniforms {
     pub resolution: [f32; 2],
     pub time: f32,
-    pub _pad: f32,
+    /// Seconds since local midnight, used by the shader to render a clock.
+    pub clock_seconds: f32,
 }
 
 /// Shared GPU state owned by `AppState`. One adapter / device / queue /

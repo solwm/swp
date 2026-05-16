@@ -132,7 +132,7 @@ impl PerOutput {
         let u = Uniforms {
             resolution: [self.size_px.0 as f32, self.size_px.1 as f32],
             time: elapsed,
-            _pad: 0.0,
+            clock_seconds: local_seconds_since_midnight(),
         };
         gpu.queue.write_buffer(uniforms, 0, bytemuck::bytes_of(&u));
 
@@ -202,5 +202,21 @@ impl PerOutput {
         let surface = self.layer.wl_surface().clone();
         self.layer.wl_surface().frame(qh, surface);
         self.layer.wl_surface().commit();
+    }
+}
+
+/// Seconds elapsed since local midnight. Used by the shader to render an
+/// HH:MM clock — we resolve local time here (DST, TZ) via libc rather than
+/// in the shader.
+fn local_seconds_since_midnight() -> f32 {
+    // SAFETY: `time(NULL)` and `localtime_r` are thread-safe POSIX calls. The
+    // `tm` struct is fully populated by `localtime_r` before we read it.
+    unsafe {
+        let now: libc::time_t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&now, &mut tm).is_null() {
+            return 0.0;
+        }
+        (tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec) as f32
     }
 }
