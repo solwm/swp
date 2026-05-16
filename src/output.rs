@@ -1,5 +1,7 @@
 //! Per-output wgpu surface + per-frame draw.
 
+use std::time::Instant;
+
 use anyhow::{Context, Result};
 use smithay_client_toolkit::shell::{wlr_layer::LayerSurface, WaylandSurface};
 use wayland_client::protocol::wl_output;
@@ -32,6 +34,10 @@ pub struct PerOutput {
     /// fired yet — used so we don't pile up callbacks.
     pub frame_requested: bool,
 
+    /// When we last actually issued a GPU draw, used to gate the FPS cap
+    /// in `AppState::frame`.
+    pub last_draw: Option<Instant>,
+
     /// Current buffer size in physical pixels (logical size × scale).
     pub size_px: (i32, i32),
 }
@@ -48,6 +54,7 @@ impl PerOutput {
             uniforms: None,
             bind_group: None,
             frame_requested: false,
+            last_draw: None,
             size_px: (0, 0),
         }
     }

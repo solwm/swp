@@ -2,6 +2,7 @@
 //! per-output wgpu surfaces, and the frame-callback driven render loop.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use calloop::EventLoop;
@@ -33,6 +34,13 @@ use crate::Runtime;
 /// Baked-in default shader. Used when the user hasn't supplied a path
 /// in `wallpaper.conf` (or that path fails to read).
 const DEFAULT_SHADER: &str = include_str!("../shaders/default.wgsl");
+
+/// Per-output minimum interval between GPU draws. The compositor still
+/// wakes us at vsync so the surface stays alive, but we only run the
+/// fragment shader when at least this much time has passed since the last
+/// draw — drops the per-second shader cost dramatically on high-refresh
+/// displays.
+const MIN_FRAME_INTERVAL: Duration = Duration::from_millis(50); // 20 fps
 
 pub struct AppState {
     pub registry: RegistryState,
@@ -205,9 +213,21 @@ impl CompositorHandler for AppState {
         let Some(gpu) = self.gpu.as_ref() else { return };
         if let Some(p) = self.outputs.get_mut(&oid) {
             p.frame_requested = false;
-            if let Err(err) = p.draw(gpu) {
-                tracing::error!("frame draw: {err:?}");
-                return;
+
+            // Gate the GPU draw on the FPS cap. We still re-arm the
+            // frame callback so the compositor keeps the surface alive,
+            // but skip the shader work when not enough time has elapsed.
+            let now = Instant::now();
+            let should_draw = match p.last_draw {
+                None => true,
+                Some(last) => now.duration_since(last) >= MIN_FRAME_INTERVAL,
+            };
+            if should_draw {
+                if let Err(err) = p.draw(gpu) {
+                    tracing::error!("frame draw: {err:?}");
+                    return;
+                }
+                p.last_draw = Some(now);
             }
             p.request_frame(qh);
         }

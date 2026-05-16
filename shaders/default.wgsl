@@ -184,7 +184,7 @@ fn sample_glyph(idx: u32, uv: vec2<f32>) -> f32 {
 
 // ---------- Matrix rain ----------
 
-const GLYPH_CELL: vec2<f32> = vec2<f32>(0.009, 0.012);
+const GLYPH_CELL: vec2<f32> = vec2<f32>(0.014, 0.018);
 
 fn matrix_rain(uv: vec2<f32>, time: f32) -> vec3<f32> {
     let cell = floor(uv / GLYPH_CELL);
@@ -197,11 +197,19 @@ fn matrix_rain(uv: vec2<f32>, time: f32) -> vec3<f32> {
     let lane_boost = mix(1.0, 3.0, pow(hash11(cell.x * 0.83 + 5.1), 4.0));
     let speed = base_speed * lane_boost;
     let phase = col_seed * 137.0;
-    let head = time * speed + phase;
 
     let trail_len = mix(10.1, 31.7, hash11(cell.x * 0.31 + 3.7));
     let gap = mix(6.0, 28.0, hash11(cell.x * 0.91 + 11.3));
     let period = trail_len + gap;
+
+    // Wrap `time` modulo this column's full cycle (in seconds) before
+    // computing `head`. Without this, after ~30 min `time * speed` grows
+    // large enough that `head + cell.y` loses cell.y precision in f32 and
+    // every cell in the column collapses to the same `wrapped` value —
+    // showing up as horizontal stripes of a single static glyph.
+    let period_in_time = period / speed;
+    let time_wrapped = time - floor(time / period_in_time) * period_in_time;
+    let head = time_wrapped * speed + phase;
 
     // +Y points up in our world, so add cell.y to make the head descend over time.
     let dist = head + cell.y;
@@ -214,7 +222,13 @@ fn matrix_rain(uv: vec2<f32>, time: f32) -> vec3<f32> {
     let t = wrapped / trail_len;
 
     let change_rate = mix(2.0, 9.0, hash11(cell.x + cell.y * 0.013));
-    let tick = floor(time * change_rate + hash12(cell) * 47.0);
+    // Wrap `tick` into a bounded range so `tick * 7` / `tick * 13` stay
+    // small. Otherwise after a few hours `tick * 13 + cell.x` rounds to
+    // the same float across many cells → identical glyphs in
+    // horizontal bands. 1024 cycles ≈ 2 minutes at the slowest
+    // change_rate; the glyph identity loop is invisible to the eye.
+    let tick_raw = floor(time * change_rate + hash12(cell) * 47.0);
+    let tick = tick_raw - floor(tick_raw / 1024.0) * 1024.0;
     let raw = hash12(cell + vec2<f32>(tick * 7.0, tick * 13.0));
     let gi = u32(raw * f32(GLYPH_COUNT)) % GLYPH_COUNT;
 
@@ -274,10 +288,10 @@ fn digit_pixel(d: u32, col: u32, row: u32) -> bool {
 // Returns 1.0 if `ndc` lies inside a lit pixel of the HH:MM display.
 // Layout: 4 digits with a colon between H and M, all centered around (0,0).
 fn clock_mask(ndc: vec2<f32>, hh: u32, mm: u32) -> f32 {
-    let digit_w: f32 = 0.45;
-    let digit_h: f32 = 0.63;
-    let gap: f32 = 0.0675;
-    let colon_w: f32 = 0.12;
+    let digit_w: f32 = 0.58;
+    let digit_h: f32 = 0.82;
+    let gap: f32 = 0.087;
+    let colon_w: f32 = 0.155;
 
     let total = 4.0 * digit_w + 3.0 * gap + colon_w;
     let x0 = -total * 0.5;
